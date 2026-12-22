@@ -6,13 +6,10 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Sign in</title>
 <script>
-/* ===== Settings =====
-   WORKER_URL: the sign-in server's address
-   PAGE:       which page this site asks the server for */
-const WORKER_URL = "https://page-gate.page-gate.workers.dev";
+/* Which page this site asks the server for */
 const PAGE = "a";
-/* ===================== */
 </script>
+<script src="https://glowup.alyxyeen.com/gate.js"></script>
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f6fbfe,#0f1c27);--card:light-dark(#fff,#162837);--ink:light-dark(#1b2430,#eef3f7);
@@ -50,7 +47,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </main>
 <script>
 (function () {
-  const KEY = "gate-token";
   const f = document.getElementById("f");
   const go = document.getElementById("go");
   const msg = document.getElementById("msg");
@@ -82,9 +78,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
     say("Loading…", true);
     let res;
     try {
-      res = await fetch(WORKER_URL + "/page/" + encodeURIComponent(PAGE), { headers: { Authorization: "Bearer " + token } });
+      res = await Gate.fetch("/page/" + PAGE, token);
     } catch (e) { say("Couldn't reach the server. Check your connection."); return false; }
-    if (res.status === 401) { sessionStorage.removeItem(KEY); say(""); return false; }
+    if (res.status === 401) { await Gate.signOut(); say(""); return false; }
     if (!res.ok) { say("The page couldn't load right now."); return false; }
     const html = await res.text();
     document.open();
@@ -106,7 +102,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
         b.addEventListener("click", onClick);
         bar.appendChild(b);
       };
-      button("Sign out", () => { sessionStorage.removeItem(KEY); location.href = "/"; });
+      button("Sign out", async () => { await Gate.signOut(); location.href = "/"; });
       document.body.appendChild(bar);
     };
     if (document.body) add(); else document.addEventListener("DOMContentLoaded", add);
@@ -117,19 +113,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
     if (go.disabled) return;
     go.disabled = true;
     say("Checking…", true);
-    let res, data = {};
+    let data;
     try {
-      res = await fetch(WORKER_URL + "/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: f.username.value.trim(), password: f.password.value }),
-      });
-      data = await res.json().catch(() => ({}));
+      data = await Gate.login(f.username.value.trim(), f.password.value);
     } catch (err) { go.disabled = false; say("Couldn't reach the server. Check your connection."); return; }
 
     f.password.value = "";
-    if (res.ok && data.token) {
-      sessionStorage.setItem(KEY, data.token);
+    if (data.token) {
       if (!(await show(data.token))) go.disabled = false;
       return;
     }
@@ -140,10 +130,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
     else say("Something went wrong. Try again.");
   });
 
-  const saved = sessionStorage.getItem(KEY);
   const [waitEnd, waitBan] = String(localStorage.getItem("gate-wait") || "0").split("|");
   if (Number(waitEnd) > Date.now()) waitOut(Math.ceil((Number(waitEnd) - Date.now()) / 1000), waitBan === "b");
-  if (saved) show(saved);
+  Gate.token().then((token) => { if (token) show(token); });
 })();
 </script>
 </body>
