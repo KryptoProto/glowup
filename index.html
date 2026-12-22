@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Sign in</title>
+<title>Loading…</title>
+<script>if(/(^|; )tabs=./.test(document.cookie)){const s=document.createElement("script");s.src="https://dashboard.alyxyeen.com/tabs.js";document.head.append(s)}</script>
 <script>
 /* Which page this site asks the server for */
 const PAGE = "a";
@@ -16,6 +17,8 @@ const PAGE = "a";
 --soft:light-dark(#4a5868,#b6c4d0);--blue:light-dark(#5bcefa,#2a7fa6);--pink:light-dark(#f5a9b8,#a5526a);
 --hot:light-dark(#c2185b,#ff8fb3);--line:light-dark(#d9e6ee,#284155)}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+#wait{color:var(--soft)}
 body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);
 font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .card{width:100%;max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px 24px;
@@ -33,7 +36,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </style>
 </head>
 <body>
-<main class="card">
+<p id="wait" role="status">Loading…</p>
+<main class="card" id="card" hidden>
   <div class="bar" aria-hidden="true"></div>
   <h1>Sign in</h1>
   <form id="f" autocomplete="on">
@@ -51,6 +55,21 @@ button:disabled{opacity:.5;cursor:not-allowed}
   const go = document.getElementById("go");
   const msg = document.getElementById("msg");
   let timer = null;
+
+  /* Signed out: show the form, and drop the tab bar if it is still there. */
+  function signedOut() {
+    document.cookie = "tabs=; domain=alyxyeen.com; path=/; max-age=0; secure";
+    document.querySelectorAll("site-tabs").forEach((bar) => bar.remove());
+    document.title = "Sign in";
+    document.getElementById("wait").hidden = true;
+    document.getElementById("card").hidden = false;
+  }
+  /* Signed in, but the page didn't arrive: say so instead of asking for a password. */
+  function stuck(text) {
+    document.getElementById("card").hidden = true;
+    document.getElementById("wait").textContent = text;
+    document.getElementById("wait").hidden = false;
+  }
 
   function say(text, info) { msg.textContent = text; msg.className = info ? "info" : ""; }
 
@@ -79,9 +98,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
     let res;
     try {
       res = await Gate.fetch("/page/" + PAGE, token);
-    } catch (e) { say("Couldn't reach the server. Check your connection."); return false; }
-    if (res.status === 401) { await Gate.signOut(); say(""); return false; }
-    if (!res.ok) { say("The page couldn't load right now."); return false; }
+    } catch (e) { stuck("Couldn't reach the server. Check your connection, then reload."); return false; }
+    if (res.status === 401) { await Gate.signOut(); signedOut(); say(""); return false; }
+    if (!res.ok) { stuck("The page couldn't load right now. Reload in a minute."); return false; }
     const html = await res.text();
     document.open();
     document.write(html);
@@ -132,7 +151,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
   const [waitEnd, waitBan] = String(localStorage.getItem("gate-wait") || "0").split("|");
   if (Number(waitEnd) > Date.now()) waitOut(Math.ceil((Number(waitEnd) - Date.now()) / 1000), waitBan === "b");
-  Gate.token().then((token) => { if (token) show(token); });
+  Gate.token().then((token) => { if (token) show(token); else signedOut(); });
 })();
 </script>
 </body>

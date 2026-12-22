@@ -30,7 +30,7 @@
       const hear = (e) => {
         if (e.origin === HOME && e.data && e.data.type === "gate" && e.data.id === id) done(e.data.token || null);
       };
-      const timer = setTimeout(() => done(null), 3000);
+      const timer = setTimeout(() => done(null), 10000);
       addEventListener("message", hear);
       ready().then((f) => f.contentWindow && f.contentWindow.postMessage({ type: "gate", id, op, token }, HOME));
     });
