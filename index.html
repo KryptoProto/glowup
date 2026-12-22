@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Sign in</title>
+<script>
+/* ===== Settings =====
+   WORKER_URL: the sign-in server's address
+   The page to show comes from ?p= in the address; with none, the home menu. */
+const WORKER_URL = "https://page-gate.page-gate.workers.dev";
+const PAGE = (new URLSearchParams(location.search).get("p") || "home").replace(/[^a-z0-9-]/g, "") || "home";
+/* ===================== */
+</script>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f6fbfe,#0f1c27);--card:light-dark(#fff,#162837);--ink:light-dark(#1b2430,#eef3f7);
+--soft:light-dark(#4a5868,#b6c4d0);--blue:light-dark(#5bcefa,#2a7fa6);--pink:light-dark(#f5a9b8,#a5526a);
+--hot:light-dark(#c2185b,#ff8fb3);--line:light-dark(#d9e6ee,#284155)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);
+font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.card{width:100%;max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px 24px;
+box-shadow:0 10px 30px rgba(20,60,90,.08)}
+.bar{height:6px;border-radius:6px;margin:-8px 0 22px;background:linear-gradient(90deg,var(--blue),var(--pink),#fff,var(--pink),var(--blue))}
+h1{font-size:22px;margin:0 0 18px}
+label{display:block;font-size:14px;font-weight:600;color:var(--soft);margin:14px 0 6px}
+input{width:100%;font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit}
+input:focus{outline:2px solid var(--blue);outline-offset:1px}
+button{width:100%;margin-top:20px;font:inherit;font-weight:600;padding:12px;border:0;border-radius:12px;cursor:pointer;
+background:var(--hot);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+#msg{min-height:1.5em;margin:14px 0 0;font-size:14px;color:var(--hot)}
+#msg.info{color:var(--soft)}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="bar" aria-hidden="true"></div>
+  <h1>Sign in</h1>
+  <form id="f" autocomplete="on">
+    <label for="u">Username</label>
+    <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="p">Password</label>
+    <input id="p" name="password" type="password" autocomplete="current-password" required>
+    <button id="go" type="submit">Sign in</button>
+    <p id="msg" role="status" aria-live="polite"></p>
+  </form>
+</main>
+<script>
+(function () {
+  const KEY = "gate-token";
+  const f = document.getElementById("f");
+  const go = document.getElementById("go");
+  const msg = document.getElementById("msg");
+  let timer = null;
+
+  function say(text, info) { msg.textContent = text; msg.className = info ? "info" : ""; }
+
+  function fmt(sec) {
+    if (sec >= 3600) { const h = Math.floor(sec / 3600), m = Math.ceil((sec % 3600) / 60); return h + " h " + (m ? m + " min" : ""); }
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return m ? m + ":" + String(s).padStart(2, "0") : s + " s";
+  }
+
+  function waitOut(seconds, banned) {
+    clearInterval(timer);
+    const end = Date.now() + seconds * 1000;
+    localStorage.setItem("gate-wait", end + (banned ? "|b" : ""));
+    go.disabled = true;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (!left) { clearInterval(timer); go.disabled = false; localStorage.removeItem("gate-wait"); say(""); return; }
+      say((banned ? "Too many tries. Blocked for " : "Too many tries. Try again in ") + fmt(left));
+    };
+    tick();
+    timer = setInterval(tick, 1000);
+  }
+
+  async function show(token) {
+    say("Loading…", true);
+    let res;
+    try {
+      res = await fetch(WORKER_URL + "/page/" + encodeURIComponent(PAGE), { headers: { Authorization: "Bearer " + token } });
+    } catch (e) { say("Couldn't reach the server. Check your connection."); return false; }
+    if (res.status === 401) { sessionStorage.removeItem(KEY); say(""); return false; }
+    if (!res.ok) { say("The page couldn't load right now."); return false; }
+    const html = await res.text();
+    document.open();
+    document.write(html);
+    document.close();
+    addButtons();
+    return true;
+  }
+
+  function addButtons() {
+    const add = () => {
+      const bar = document.createElement("div");
+      bar.setAttribute("style", "position:fixed;right:12px;bottom:12px;z-index:99999;display:flex;gap:8px");
+      const button = (text, onClick) => {
+        const b = document.createElement("button");
+        b.textContent = text;
+        b.setAttribute("style", "width:auto;margin:0;padding:8px 14px;border-radius:999px;border:1px solid rgba(0,0,0,.15);" +
+          "background:#fff;color:#1b2430;font:600 13px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.12)");
+        b.addEventListener("click", onClick);
+        bar.appendChild(b);
+      };
+      if (PAGE !== "home") button("Home", () => { location.href = "/"; });
+      button("Sign out", () => { sessionStorage.removeItem(KEY); location.href = "/"; });
+      document.body.appendChild(bar);
+    };
+    if (document.body) add(); else document.addEventListener("DOMContentLoaded", add);
+  }
+
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true;
+    say("Checking…", true);
+    let res, data = {};
+    try {
+      res = await fetch(WORKER_URL + "/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: f.username.value.trim(), password: f.password.value }),
+      });
+      data = await res.json().catch(() => ({}));
+    } catch (err) { go.disabled = false; say("Couldn't reach the server. Check your connection."); return; }
+
+    f.password.value = "";
+    if (res.ok && data.token) {
+      sessionStorage.setItem(KEY, data.token);
+      if (!(await show(data.token))) go.disabled = false;
+      return;
+    }
+    go.disabled = false;
+    if (data.error === "wrong") say("Wrong username or password. " + data.triesLeft + (data.triesLeft === 1 ? " try" : " tries") + " left.");
+    else if (data.error === "locked") waitOut(data.retryAfter, false);
+    else if (data.error === "banned") waitOut(data.retryAfter, true);
+    else say("Something went wrong. Try again.");
+  });
+
+  const saved = sessionStorage.getItem(KEY);
+  const [waitEnd, waitBan] = String(localStorage.getItem("gate-wait") || "0").split("|");
+  if (Number(waitEnd) > Date.now()) waitOut(Math.ceil((Number(waitEnd) - Date.now()) / 1000), waitBan === "b");
+  if (saved) show(saved);
+})();
+</script>
+</body>
+</html>
