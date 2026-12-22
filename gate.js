@@ -38,7 +38,11 @@
 
   window.Gate = {
     token: () => ask("get"),
-    signOut: () => ask("clear"),
+    signOut() {
+      // Also hides the tab bar on Photos and Links.
+      document.cookie = "tabs=; domain=alyxyeen.com; path=/; max-age=0; secure";
+      return ask("clear");
+    },
     async login(username, password) {
       const res = await fetch(SERVER + "/login", {
         method: "POST",
