@@ -8,9 +8,9 @@
 <script>
 /* ===== Settings =====
    WORKER_URL: the sign-in server's address
-   The page to show comes from ?p= in the address; with none, the home menu. */
+   PAGE:       which page this site asks the server for */
 const WORKER_URL = "https://page-gate.page-gate.workers.dev";
-const PAGE = (new URLSearchParams(location.search).get("p") || "home").replace(/[^a-z0-9-]/g, "") || "home";
+const PAGE = "a";
 /* ===================== */
 </script>
 <style>
@@ -106,7 +106,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
         b.addEventListener("click", onClick);
         bar.appendChild(b);
       };
-      if (PAGE !== "home") button("Home", () => { location.href = "/"; });
       button("Sign out", () => { sessionStorage.removeItem(KEY); location.href = "/"; });
       document.body.appendChild(bar);
     };
