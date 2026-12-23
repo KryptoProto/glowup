@@ -9,7 +9,7 @@
 <script>
 /* Keeps one sign-in for every site listed here. Other sites load this page in a
    hidden frame (see gate.js) and ask it to get, set or clear the sign-in. */
-const SITES = ["glowup", "trans", "dashboard", "vibe", "workout", "ytdl"].map((s) => "https://" + s + ".alyxyeen.com");
+const SITES = ["glowup", "trans", "dashboard", "vibe", "workout", "ytdl", "photos"].map((s) => "https://" + s + ".alyxyeen.com");
 const KEY = "gate-token";
 addEventListener("message", (e) => {
   if (!SITES.includes(e.origin) || !e.source || !e.data || e.data.type !== "gate") return;
