@@ -12,15 +12,17 @@
    that site once, gets it, and comes straight back. Signing out removes the note,
    which makes every copy useless to these pages.
 
+   Which sites may get the sign-in is not written here. The list is kept behind the
+   sign-in, so the site handing it over asks the server for the list each time.
+
    Load this in <head>, before the page's own scripts. */
 (() => {
   const SERVER = "https://page-gate.page-gate.workers.dev";
-  // Only these sites may get the sign-in. The address is a page that loads this file.
-  const SITES = {
-    glowup: "/", trans: "/", dashboard: "/", vibe: "/", workout: "/", ytdl: "/", photos: "/edit.html",
-  };
+  // The page that loads this file, where that isn't the front page.
+  const PAGE = { photos: "/edit.html" };
   const origin = (site) => "https://" + site + ".alyxyeen.com";
-  const here = Object.keys(SITES).find((s) => origin(s) === location.origin);
+  const siteOf = (from) => (/^https:\/\/([a-z0-9]+)\.alyxyeen\.com$/.exec(from) || [])[1];
+  const here = siteOf(location.origin);
   const COPY = "gate-login", TRIP = "gate-trip", WEEK = 604800;
 
   const get = (box, key) => { try { return JSON.parse(box().getItem(key)); } catch { return null; } };
@@ -30,7 +32,7 @@
   const setNote = (value, age) => { document.cookie = `gate=${value}; domain=alyxyeen.com; path=/; max-age=${age}; secure; samesite=lax`; };
   function note() {
     const m = document.cookie.match(/(?:^|; )gate=([a-z0-9]+)\.([a-z0-9]+)/);
-    return m && SITES[m[2]] ? { id: m[1], site: m[2] } : null;
+    return m ? { id: m[1], site: m[2] } : null;
   }
   const random = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -44,16 +46,34 @@
   let leaving = false, tried = false;
   function go(url) { leaving = true; location.replace(url); }
 
-  // Another site is asking for the sign-in: hand it over, but only to a site on the list.
-  const asked = location.hash.match(/^#gate-ask=([a-f0-9]+)&back=(.+)$/);
-  if (asked && here && top === window) {
-    let back = null;
-    try { back = new URL(decodeURIComponent(asked[2])); } catch {}
-    if (back && Object.keys(SITES).some((s) => origin(s) === back.origin)) {
-      back.hash = "gate-answer=" + asked[1] + "&" + encodeURIComponent(copy() || "");
-      go(back.href);
-    } else history.replaceState(null, "", location.pathname + location.search);
+  // The list of sites that may get the sign-in: an array, "expired" if the server no
+  // longer takes this sign-in, or null if it couldn't be read.
+  async function allowed(token) {
+    try {
+      const res = await fetch(SERVER + "/page/a", { headers: { Authorization: "Bearer " + token } });
+      if (res.status === 401) return "expired";
+      const list = res.ok && (await res.text()).match(/<script type="application\/json" id="gate-sites">(\[[^<]*\])<\/script>/);
+      return list ? JSON.parse(list[1]) : null;
+    } catch { return null; }
   }
+
+  // Another site is asking for the sign-in: hand it over, but only to a site on the list.
+  // "?" means "couldn't check just now". It and an empty answer hold nothing private.
+  async function handOver(state, address) {
+    let back = null;
+    try { back = new URL(decodeURIComponent(address)); } catch {}
+    if (back && siteOf(back.origin)) {
+      const token = copy(), list = token ? await allowed(token) : "expired";
+      const reply = list === "expired" ? "" : !list ? "?" : list.includes(siteOf(back.origin)) ? token : null;
+      if (reply !== null) {
+        back.hash = "gate-answer=" + state + "&" + encodeURIComponent(reply);
+        return go(back.href);
+      }
+    }
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  const asked = location.hash.match(/^#gate-ask=([a-f0-9]+)&back=(.+)$/);
+  const handing = asked && here && top === window ? handOver(asked[1], asked[2]) : null;
 
   // Back from another site with the answer. The number must be the one this tab sent.
   const answer = location.hash.match(/^#gate-answer=([a-f0-9]+)&(.*)$/);
@@ -65,8 +85,9 @@
     history.replaceState(null, "", location.pathname + location.search + (mine ? trip.hash : ""));
     if (mine && now && now.id === trip.id) {
       const token = decodeURIComponent(answer[2]);
-      if (token) put(local, COPY, { id: now.id, token });
-      else setNote("", 0);
+      // After "?" the note stays, so the next visit tries again.
+      if (token && token !== "?") put(local, COPY, { id: now.id, token });
+      else if (!token) setNote("", 0);
     }
   }
 
@@ -75,14 +96,15 @@
 
   const never = new Promise(() => {});
   window.Gate = {
-    token() {
+    async token() {
+      if (handing) await handing;
       if (leaving) return never;
       const mine = copy(), now = note();
-      if (mine || !now) return Promise.resolve(mine);
-      if (tried || !here || now.site === here || top !== window) return Promise.resolve(null);
+      if (mine || !now) return mine;
+      if (tried || !here || now.site === here || top !== window) return null;
       const state = random();
-      if (!put(tab, TRIP, { state, id: now.id, hash: location.hash })) return Promise.resolve(null);
-      go(origin(now.site) + SITES[now.site] + "#gate-ask=" + state + "&back=" + encodeURIComponent(location.origin + location.pathname + location.search));
+      if (!put(tab, TRIP, { state, id: now.id, hash: location.hash })) return null;
+      go(origin(now.site) + (PAGE[now.site] || "/") + "#gate-ask=" + state + "&back=" + encodeURIComponent(location.origin + location.pathname + location.search));
       return never;
     },
     save(token) {
