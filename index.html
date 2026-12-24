@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Loading…</title>
+<meta name="site-version" content="2026-12-24.1">
+<script>window.SITE_UPDATE = { files: [], page: "a" };</script>
 <script>if(/(^|; )tabs=./.test(document.cookie)){const s=document.createElement("script");s.src="https://dashboard.alyxyeen.com/tabs.js";document.head.append(s)}</script>
 <script>
 /* Which page this site asks the server for */
@@ -102,6 +104,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     if (res.status === 401) { await Gate.signOut(); signedOut(); say(""); return false; }
     if (!res.ok) { stuck("The page couldn't load right now. Reload in a minute."); return false; }
     const html = await res.text();
+    window.SHELL_VERSION = document.querySelector('meta[name="site-version"]').content;
     document.open();
     document.write(html);
     document.close();
