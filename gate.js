@@ -9,8 +9,8 @@
    even inside a hidden frame, so every site keeps its own copy. A small note
    (cookie) that all the sites can read says which sign-in is current and which site
    it was made on. It never holds the sign-in itself. A site without a copy goes to
-   that site once, gets it, and comes straight back. Signing out removes the note,
-   which makes every copy useless to these pages.
+   that site once, gets it, and comes straight back. Signing out removes the note and
+   tells the server, which makes every copy useless.
 
    Which sites may get the sign-in is not written here. The list is kept behind the
    sign-in, so the site handing it over asks the server for the list each time.
@@ -20,6 +20,10 @@
   const SERVER = "https://page-gate.page-gate.workers.dev";
   // The page that loads this file, where that isn't the front page.
   const PAGE = { photos: "/edit.html" };
+  // Every page that loads this file. The sign-in is only sent back to one of these, because
+  // they take it out of the address bar at once. Add a page here when it starts loading this file.
+  const FRONT = ["/", "/index.html"];
+  const PAGES = { photos: ["/edit", "/edit.html", "/edit-events", "/edit-events.html"], cons: ["/prep", "/prep.html"] };
   const origin = (site) => "https://" + site + ".alyxyeen.com";
   const siteOf = (from) => (/^https:\/\/([a-z0-9]+)\.alyxyeen\.com$/.exec(from) || [])[1];
   const here = siteOf(location.origin);
@@ -62,9 +66,10 @@
   async function handOver(state, address) {
     let back = null;
     try { back = new URL(decodeURIComponent(address)); } catch {}
-    if (back && siteOf(back.origin)) {
+    const site = back && siteOf(back.origin);
+    if (site && (PAGES[site] || FRONT).includes(back.pathname)) {
       const token = copy(), list = token ? await allowed(token) : "expired";
-      const reply = list === "expired" ? "" : !list ? "?" : list.includes(siteOf(back.origin)) ? token : null;
+      const reply = list === "expired" ? "" : !list ? "?" : list.includes(site) ? token : null;
       if (reply !== null) {
         back.hash = "gate-answer=" + state + "&" + encodeURIComponent(reply);
         return go(back.href);
@@ -112,10 +117,13 @@
       if (here && put(local, COPY, { id, token })) setNote(id + "." + here, WEEK);
     },
     async signOut() {
+      const token = copy();
       put(local, COPY, null);
       setNote("", 0);
       // Also hides the tab bar on Photos and Links.
       document.cookie = "tabs=; domain=alyxyeen.com; path=/; max-age=0; secure";
+      // Ends the sign-in on the server too. If it can't be reached, this browser is still signed out.
+      if (token) await fetch(SERVER + "/logout", { method: "POST", headers: { Authorization: "Bearer " + token }, keepalive: true, signal: AbortSignal.timeout(5000) }).catch(() => {});
     },
     async login(username, password) {
       const res = await fetch(SERVER + "/login", {
