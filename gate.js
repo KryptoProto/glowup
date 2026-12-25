@@ -131,8 +131,11 @@
       if (here && put(local, COPY, { id, token })) setNote(id + "." + here, WEEK);
     },
     async signOut(refused) {
+      if (refused) {
+        const mine = get(local, COPY), now = note();
+        if (now && !(mine && mine.id === now.id && mine.token === refused)) return;
+      }
       const token = copy();
-      if (refused && token && token !== refused) return;
       put(local, COPY, null);
       setNote("", 0);
       // Also hides the tab bar on Photos and Links.
