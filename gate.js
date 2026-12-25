@@ -23,7 +23,7 @@
   const origin = (site) => "https://" + site + ".alyxyeen.com";
   const siteOf = (from) => (/^https:\/\/([a-z0-9]+)\.alyxyeen\.com$/.exec(from) || [])[1];
   const here = siteOf(location.origin);
-  const COPY = "gate-login", TRIP = "gate-trip", WEEK = 604800;
+  const COPY = "gate-login", TRIP = "gate-trip", DEVICE = "gate-device", WEEK = 604800;
 
   const get = (box, key) => { try { return JSON.parse(box().getItem(key)); } catch { return null; } };
   const put = (box, key, value) => { try { value ? box().setItem(key, JSON.stringify(value)) : box().removeItem(key); return true; } catch { return false; } };
@@ -121,10 +121,13 @@
       const res = await fetch(SERVER + "/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        // Shows the server this browser has signed in before, so other people's wrong tries can't lock it out.
+        // It opens nothing, and it stays after signing out.
+        body: JSON.stringify({ username, password, device: get(local, DEVICE) || undefined }),
       });
       const data = await res.json().catch(() => ({ error: "server" }));
       if (data.token) Gate.save(data.token);
+      if (data.device) put(local, DEVICE, data.device);
       return data;
     },
     async fetch(path, token) {
