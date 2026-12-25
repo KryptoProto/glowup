@@ -1,7 +1,8 @@
 /* One sign-in for every site.
    Gate.token()                  -> the current sign-in, or null
    Gate.login(username, password)-> {token} or {error, triesLeft, retryAfter}
-   Gate.save(token)              -> remembers a sign-in that was made elsewhere on the page
+   Gate.save(token, device)      -> remembers a sign-in that was made elsewhere on the page
+   Gate.device()                 -> this browser's device id, to send along with a username and password
    Gate.signOut()                -> signs out of every site
    Gate.fetch("/page/a")         -> asks the server for something, with the sign-in attached
 
@@ -27,7 +28,7 @@
   const origin = (site) => "https://" + site + ".alyxyeen.com";
   const siteOf = (from) => (/^https:\/\/([a-z0-9]+)\.alyxyeen\.com$/.exec(from) || [])[1];
   const here = siteOf(location.origin);
-  const COPY = "gate-login", TRIP = "gate-trip", DEVICE = "gate-device", WEEK = 604800;
+  const COPY = "gate-login", TRIP = "gate-trip", WEEK = 604800;
 
   const get = (box, key) => { try { return JSON.parse(box().getItem(key)); } catch { return null; } };
   const put = (box, key, value) => { try { value ? box().setItem(key, JSON.stringify(value)) : box().removeItem(key); return true; } catch { return false; } };
@@ -38,6 +39,9 @@
     const m = document.cookie.match(/(?:^|; )gate=([a-z0-9]+)\.([a-z0-9]+)/);
     return m ? { id: m[1], site: m[2] } : null;
   }
+  // Shows the server that this browser has signed in before, so other people's wrong tries can't lock it out.
+  // It opens nothing, so all the sites share it, and it stays after signing out.
+  const device = () => (document.cookie.match(/(?:^|; )gate-device=([\w.-]+)/) || [])[1];
   const random = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 
   function copy() {
@@ -112,7 +116,9 @@
       go(origin(now.site) + (PAGE[now.site] || "/") + "#gate-ask=" + state + "&back=" + encodeURIComponent(location.origin + location.pathname + location.search));
       return never;
     },
-    save(token) {
+    device,
+    save(token, known) {
+      if (/^[\w.-]+$/.test(known || "")) document.cookie = `gate-device=${known}; domain=alyxyeen.com; path=/; max-age=31536000; secure; samesite=lax`;
       const id = random();
       if (here && put(local, COPY, { id, token })) setNote(id + "." + here, WEEK);
     },
@@ -129,13 +135,10 @@
       const res = await fetch(SERVER + "/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // Shows the server this browser has signed in before, so other people's wrong tries can't lock it out.
-        // It opens nothing, and it stays after signing out.
-        body: JSON.stringify({ username, password, device: get(local, DEVICE) || undefined }),
+        body: JSON.stringify({ username, password, device: device() }),
       });
       const data = await res.json().catch(() => ({ error: "server" }));
-      if (data.token) Gate.save(data.token);
-      if (data.device) put(local, DEVICE, data.device);
+      if (data.token) Gate.save(data.token, data.device);
       return data;
     },
     async fetch(path, token) {
