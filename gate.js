@@ -4,6 +4,7 @@
    Gate.save(token, device)      -> remembers a sign-in that was made elsewhere on the page
    Gate.device()                 -> this browser's device id, to send along with a username and password
    Gate.signOut()                -> signs out of every site
+   Gate.signOut(refused)         -> the same, after the server refused that sign-in. Does nothing if a newer one took its place
    Gate.fetch("/page/a")         -> asks the server for something, with the sign-in attached
 
    How the sites share it: browsers such as Safari keep each site's storage apart,
@@ -28,7 +29,7 @@
   const origin = (site) => "https://" + site + ".alyxyeen.com";
   const siteOf = (from) => (/^https:\/\/([a-z0-9]+)\.alyxyeen\.com$/.exec(from) || [])[1];
   const here = siteOf(location.origin);
-  const COPY = "gate-login", TRIP = "gate-trip", WEEK = 604800;
+  const COPY = "gate-login", DEVICE = "gate-device", TRIP = "gate-trip", WEEK = 604800;
 
   const get = (box, key) => { try { return JSON.parse(box().getItem(key)); } catch { return null; } };
   const put = (box, key, value) => { try { value ? box().setItem(key, JSON.stringify(value)) : box().removeItem(key); return true; } catch { return false; } };
@@ -41,7 +42,14 @@
   }
   // Shows the server that this browser has signed in before, so other people's wrong tries can't lock it out.
   // It opens nothing, so all the sites share it, and it stays after signing out.
-  const device = () => (document.cookie.match(/(?:^|; )gate-device=([\w.-]+)/) || [])[1];
+  // Safari drops cookies made by a page after a week, so each site keeps a copy and renews the cookie when it loads.
+  const device = () => (document.cookie.match(/(?:^|; )gate-device=([\w.-]+)/) || [])[1] || get(local, DEVICE) || undefined;
+  function keepDevice(value) {
+    if (!/^[\w.-]+$/.test(value || "")) return;
+    document.cookie = `gate-device=${value}; domain=alyxyeen.com; path=/; max-age=31536000; secure; samesite=lax`;
+    put(local, DEVICE, value);
+  }
+  keepDevice(device());
   const random = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 
   function copy() {
@@ -118,12 +126,13 @@
     },
     device,
     save(token, known) {
-      if (/^[\w.-]+$/.test(known || "")) document.cookie = `gate-device=${known}; domain=alyxyeen.com; path=/; max-age=31536000; secure; samesite=lax`;
+      keepDevice(known);
       const id = random();
       if (here && put(local, COPY, { id, token })) setNote(id + "." + here, WEEK);
     },
-    async signOut() {
+    async signOut(refused) {
       const token = copy();
+      if (refused && token && token !== refused) return;
       put(local, COPY, null);
       setNote("", 0);
       // Also hides the tab bar on Photos and Links.
